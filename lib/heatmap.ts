@@ -1,4 +1,4 @@
-import type { Workout } from "./types";
+import type { Run, Workout } from "./types";
 
 export function toDateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -7,18 +7,22 @@ export function toDateKey(date: Date): string {
 export type HeatmapData = {
   weeks: (Date | null)[][];
   startDate: Date;
-  activeDates: Set<string>;
-  totalWorkouts: number;
+  liftDates: Set<string>;
+  runDates: Set<string>;
+  totalLifts: number;
+  totalRuns: number;
 };
 
 export function buildHeatmap(
   workouts: Workout[],
+  runs: Run[],
   today: Date,
   numWeeks: number
 ): HeatmapData {
-  const activeDates = new Set(
+  const liftDates = new Set(
     workouts.map((w) => toDateKey(new Date(w.startedAt)))
   );
+  const runDates = new Set(runs.map((r) => toDateKey(new Date(r.created_at))));
 
   const dayStart = new Date(today);
   dayStart.setHours(0, 0, 0, 0);
@@ -42,11 +46,15 @@ export function buildHeatmap(
     cursor.setDate(cursor.getDate() + 7);
   }
 
-  const totalWorkouts = workouts.filter((w) => {
-    const d = new Date(w.startedAt);
-    d.setHours(0, 0, 0, 0);
-    return d >= startDate && d <= dayStart;
-  }).length;
+  const countInWindow = (dates: string[]) =>
+    dates.filter((iso) => {
+      const d = new Date(iso);
+      d.setHours(0, 0, 0, 0);
+      return d >= startDate && d <= dayStart;
+    }).length;
 
-  return { weeks, startDate, activeDates, totalWorkouts };
+  const totalLifts = countInWindow(workouts.map((w) => w.startedAt));
+  const totalRuns = countInWindow(runs.map((r) => r.created_at));
+
+  return { weeks, startDate, liftDates, runDates, totalLifts, totalRuns };
 }

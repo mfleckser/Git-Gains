@@ -14,12 +14,11 @@ import {
   Platform,
   SafeAreaView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
   Vibration,
-  View,
+  View
 } from "react-native";
 
 function SetRow({
@@ -115,7 +114,7 @@ setAudioModeAsync({
 });
 
 export default function ExerciseScreen() {
-  const REST_TIME_S = 180;
+  const REST_TIME_S = 150;
 
   const { exerciseId: workoutExerciseId } = useLocalSearchParams<{ exerciseId: string }>();
   const { active, addSet, setNotes } = useWorkout();
@@ -253,19 +252,28 @@ export default function ExerciseScreen() {
             <TouchableOpacity
               onPress={() => {setRestTimerPaused(prev => !prev)}}
               activeOpacity={0.7}
+              style={styles.restTimerPauseButton}
             >
-              <Ionicons name={restTimerPaused ? "play" : "pause"} size={16} style={styles.restTimerPauseButton}/>
+              <Ionicons name={restTimerPaused ? "play" : "pause"} size={16} style={{color: "#007AFF"}}/>
             </TouchableOpacity>
             <Text style={styles.restTimerText}>{formatTime(restSeconds)}</Text>
-            <TouchableOpacity
-              onPress={() => setRestSeconds(prev => prev + 15)}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.increaseTimerButton}>+15</Text>
-            </TouchableOpacity>
+            <View style={{display: "flex", flexDirection: "row"}}>
+              <TouchableOpacity
+                onPress={() => setRestSeconds(prev => Math.max(prev - 30, 0))}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.adjustTimerButton}>-30</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setRestSeconds(prev => prev + 30)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.adjustTimerButton}>+30</Text>
+              </TouchableOpacity>
+            </View>
           </View>
           <AnnotationSelector workoutExerciseId={workoutExerciseId} />
-          <View style={styles.unitsContainer}>
+          {/* <View style={styles.unitsContainer}>
             <TouchableOpacity onPress={() => setUseKg(false)}>
               <Text style={useKg ? styles.unitTextUnselected : styles.unitTextSelected}>lbs</Text>
             </TouchableOpacity>
@@ -281,7 +289,7 @@ export default function ExerciseScreen() {
             <TouchableOpacity onPress={() => setUseKg(true)}>
               <Text style={useKg ? styles.unitTextSelected : styles.unitTextUnselected}>kgs</Text>
             </TouchableOpacity>
-          </View>
+          </View> */}
         </SafeAreaView>
       </KeyboardAvoidingView>
     </>
@@ -429,33 +437,46 @@ const styles = StyleSheet.create({
     fontSize: 15,
     height: 64
   },
+  // -------- Rest Timer ----------
   restTimerContainer: {
     display: "flex",
     flexDirection: "row",
-    margin: 15,
-    width: "40%",
-    backgroundColor: "#2C2C2E",
-    borderRadius: 999,
-    padding: 3
+    alignItems: "center",
+    margin: 18
   },
   restTimerPauseButton: {
     color: "#007AFF",
-    marginHorizontal: 10
+    marginHorizontal: 10,
+    width: 100,
+    backgroundColor: "#2C2C2E",
+    alignItems: "center",
+    padding: 10,
+    borderRadius: 10,
+    borderColor: "#3C3C3E",
+    borderWidth: 1
   },
   restTimerText: {
     flex: 1,
     textAlign: "center",
-    fontSize: 16,
+    fontSize: 25,
     color: "#007AFF",
     fontWeight: 500,
     borderLeftWidth: 1,
     borderRightWidth: 1
   },
-  increaseTimerButton: {
-    fontSize: 16,
+  adjustTimerButton: {
+    fontSize: 15,
     color: "#007AFF",
     fontWeight: 300,
-    marginHorizontal: 10
+    marginHorizontal: 5,
+    backgroundColor: "#2C2C2E",
+    width: 50,
+    height: 40,
+    borderRadius: 999,
+    textAlign: "center",
+    paddingVertical: 10,
+    borderColor: "#3C3C3E",
+    borderWidth: 1
   },
   unitsContainer: {
     flexDirection: "row",

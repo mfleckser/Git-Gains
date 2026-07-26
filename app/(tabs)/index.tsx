@@ -78,7 +78,7 @@ function WorkoutRow({
 }
 
 export default function HomeScreen() {
-  const { workouts, exerciseMap, refreshWorkouts } = useAppData();
+  const { workouts, runs, exerciseMap, refreshWorkouts, refreshRuns } = useAppData();
   const [refreshing, setRefreshing] = useState(false);
   const { loadWorkout } = useWorkout();
 
@@ -107,12 +107,12 @@ export default function HomeScreen() {
         refreshing={refreshing}
         onRefresh={async () => {
           setRefreshing(true);
-          await refreshWorkouts();
+          await Promise.all([refreshWorkouts(), refreshRuns()]);
           setRefreshing(false);
         }}
         ListHeaderComponent={
           <>
-            <WorkoutHeatmap workouts={workouts} />
+            <WorkoutHeatmap workouts={workouts} runs={runs} />
             <Text style={styles.sectionHeader}>Recent Workouts</Text>
           </>
         }

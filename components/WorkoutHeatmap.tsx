@@ -1,4 +1,4 @@
-import type { Workout } from "@/lib/types";
+import type { Run, Workout } from "@/lib/types";
 import { buildHeatmap, toDateKey } from "@/lib/heatmap";
 import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
@@ -26,9 +26,10 @@ function formatDate(date: Date): string {
 
 interface Props {
   workouts: Workout[];
+  runs: Run[];
 }
 
-export function WorkoutHeatmap({ workouts }: Props) {
+export function WorkoutHeatmap({ workouts, runs }: Props) {
   const { width: windowWidth } = useWindowDimensions();
 
   const today = new Date();
@@ -41,11 +42,8 @@ export function WorkoutHeatmap({ workouts }: Props) {
     DAY_LABEL_MARGIN;
   const numWeeks = Math.floor((gridWidth + CELL_GAP) / CELL_STEP);
 
-  const { weeks, startDate, activeDates, totalWorkouts } = buildHeatmap(
-    workouts,
-    today,
-    numWeeks
-  );
+  const { weeks, startDate, liftDates, runDates, totalLifts, totalRuns } =
+    buildHeatmap(workouts, runs, today, numWeeks);
 
   return (
     <View style={styles.card}>
@@ -53,7 +51,8 @@ export function WorkoutHeatmap({ workouts }: Props) {
       <View style={styles.header}>
         <Text style={styles.title}>Activity</Text>
         <Text style={styles.subtitle}>
-          {totalWorkouts} workout{totalWorkouts !== 1 ? "s" : ""} since {formatDate(startDate)}
+          {totalLifts} lift{totalLifts !== 1 ? "s" : ""} · {totalRuns} run
+          {totalRuns !== 1 ? "s" : ""} since {formatDate(startDate)}
         </Text>
       </View>
 
@@ -96,22 +95,43 @@ export function WorkoutHeatmap({ workouts }: Props) {
                   if (day === null) {
                     return <View key={dIndex} style={styles.cellPlaceholder} />;
                   }
-                  const active = activeDates.has(toDateKey(day));
-                  return (
-                    <View
-                      key={dIndex}
-                      style={[styles.cell, active ? styles.cellOn : styles.cellOff]}
-                    />
-                  );
+                  const key = toDateKey(day);
+                  const lift = liftDates.has(key);
+                  const run = runDates.has(key);
+                  const fill =
+                    lift && run
+                      ? styles.cellBoth
+                      : lift
+                        ? styles.cellLift
+                        : run
+                          ? styles.cellRun
+                          : styles.cellOff;
+                  return <View key={dIndex} style={[styles.cell, fill]} />;
                 })}
               </View>
             );
           })}
         </View>
       </View>
+
+      {/* Legend */}
+      <View style={styles.legendRow}>
+        {LEGEND.map(([styleKey, label]) => (
+          <View key={label} style={styles.legendItem}>
+            <View style={[styles.legendCell, styles[styleKey]]} />
+            <Text style={styles.legendLabel}>{label}</Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
+
+const LEGEND = [
+  ["cellLift", "Lift"],
+  ["cellRun", "Run"],
+  ["cellBoth", "Both"],
+] as const;
 
 const styles = StyleSheet.create({
   card: {
@@ -183,15 +203,26 @@ const styles = StyleSheet.create({
   cellOff: {
     backgroundColor: "#2C2C2E",
   },
-  cellOn: {
+  cellLift: {
     backgroundColor: "#30D158",
+  },
+  cellRun: {
+    backgroundColor: "#0A84FF",
+  },
+  cellBoth: {
+    backgroundColor: "#1DABAB",
   },
   legendRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
-    gap: 4,
+    gap: 12,
     marginTop: 10,
+  },
+  legendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
   legendCell: {
     width: CELL_SIZE,

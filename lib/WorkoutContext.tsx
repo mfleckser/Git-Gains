@@ -96,7 +96,21 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
       durationSeconds,
     };
     dispatch({ type: "FINISH_WORKOUT", payload: completed });
-    saveWorkout(completed).then(() => refreshWorkouts()).catch(console.error);
+
+    // Drop incomplete sets, then exercises left with no complete sets.
+    const forSave: Workout = {
+      ...completed,
+      exercises: completed.exercises
+        .map((ex) => ({
+          ...ex,
+          sets: ex.sets
+            .filter((s) => s.completed)
+            .map((s, i) => ({ ...s, setNumber: i + 1 })),
+        }))
+        .filter((ex) => ex.sets.length > 0),
+    };
+
+    saveWorkout(forSave).then(() => refreshWorkouts()).catch(console.error);
   }, [state.active, refreshWorkouts]);
 
   const discardWorkout = useCallback(() => {
