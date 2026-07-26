@@ -41,6 +41,9 @@ app-example
 # generated native folders
 /ios
 /android
+
+# mirrored from modules/workout-live-activity/ios/ on every prebuild
+targets/*/WorkoutActivityAttributes.generated.swift
 .env
 
 .env.local

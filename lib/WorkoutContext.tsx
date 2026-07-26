@@ -12,6 +12,7 @@ import React, {
 import { saveWorkout } from "./api";
 import { useAppData } from "./AppDataContext";
 import type { Annotation, Workout, WorkoutTemplate } from "./types";
+import { useLiveActivity } from "./useLiveActivity";
 import {
   ActiveWorkout,
   initialWorkoutState,
@@ -48,7 +49,9 @@ const WorkoutContext = createContext<WorkoutContextValue | null>(null);
 
 export function WorkoutProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(workoutReducer, initialWorkoutState);
-  const { refreshWorkouts } = useAppData();
+  const { refreshWorkouts, exerciseMap } = useAppData();
+
+  useLiveActivity(state.active, state.completedWorkout, exerciseMap);
 
   useEffect(() => {
     AsyncStorage.setItem("current_workout", JSON.stringify(state.active));

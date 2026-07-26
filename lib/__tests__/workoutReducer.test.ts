@@ -145,7 +145,11 @@ describe("rest timer", () => {
 
   test("completing a set starts rest; un-completing leaves it alone", () => {
     let state = toggleFirstSet(startFromTemplate());
-    expect(state.active!.rest).toEqual({ endsAt: T0 + REST_TIME_S * 1000, pausedAt: null });
+    expect(state.active!.rest).toEqual({
+      startedAt: T0,
+      endsAt: T0 + REST_TIME_S * 1000,
+      pausedAt: null,
+    });
 
     jest.setSystemTime(T0 + 5_000);
     const started = state.active!.rest;
@@ -169,6 +173,11 @@ describe("rest timer", () => {
     state = workoutReducer(state, { type: "RESUME_REST" });
     expect(state.active!.rest!.pausedAt).toBeNull();
     expect(restRemainingMs(state.active!.rest)).toBe(frozen);
+
+    // The interval slides forward rather than stretching, so its length — the
+    // rest duration the Live Activity renders — is unchanged.
+    const { startedAt, endsAt } = state.active!.rest!;
+    expect(endsAt - startedAt).toBe(REST_TIME_S * 1000);
   });
 
   test("ADJUST_REST shifts the deadline and clamps at zero remaining", () => {
@@ -187,6 +196,7 @@ describe("rest timer", () => {
       payload: { deltaS: 30 },
     });
     expect(state.active!.rest).toEqual({
+      startedAt: T0,
       endsAt: T0 + (REST_TIME_S + 30) * 1000,
       pausedAt: T0,
     });

@@ -10,6 +10,12 @@ import type {
 export const REST_TIME_S = 150;
 
 export type RestTimer = {
+  /**
+   * Epoch ms the current rest period began. Only used as the lower bound of the
+   * Live Activity's timer range; SwiftUI needs the full interval, not just the
+   * deadline, and deriving it from `endsAt` breaks once the timer is adjusted.
+   */
+  startedAt: number;
   /** Epoch ms at which rest ends. */
   endsAt: number;
   /** Epoch ms the timer was paused at, or null when running. */
@@ -192,9 +198,10 @@ export function workoutReducer(state: WorkoutState, action: WorkoutAction): Work
         return { ...we, sets };
       });
       // Checking a set starts rest; unchecking leaves the timer alone.
+      const startedAt = Date.now();
       const rest = wasCompleted
         ? state.active.rest
-        : { endsAt: Date.now() + REST_TIME_S * 1000, pausedAt: null };
+        : { startedAt, endsAt: startedAt + REST_TIME_S * 1000, pausedAt: null };
       return {
         ...state,
         active: {
@@ -214,11 +221,16 @@ export function workoutReducer(state: WorkoutState, action: WorkoutAction): Work
 
     case "START_REST": {
       if (!state.active) return state;
+      const startedAt = Date.now();
       return {
         ...state,
         active: {
           ...state.active,
-          rest: { endsAt: Date.now() + action.payload.durationS * 1000, pausedAt: null },
+          rest: {
+            startedAt,
+            endsAt: startedAt + action.payload.durationS * 1000,
+            pausedAt: null,
+          },
         },
       };
     }
@@ -237,11 +249,18 @@ export function workoutReducer(state: WorkoutState, action: WorkoutAction): Work
     case "RESUME_REST": {
       const rest = state.active?.rest;
       if (!state.active || !rest || rest.pausedAt === null) return state;
+      // Slide the whole interval forward by the time spent paused, so its length
+      // (and therefore the rest duration) is unchanged.
+      const pausedFor = Date.now() - rest.pausedAt;
       return {
         ...state,
         active: {
           ...state.active,
-          rest: { endsAt: rest.endsAt + (Date.now() - rest.pausedAt), pausedAt: null },
+          rest: {
+            startedAt: rest.startedAt + pausedFor,
+            endsAt: rest.endsAt + pausedFor,
+            pausedAt: null,
+          },
         },
       };
     }
@@ -252,6 +271,7 @@ export function workoutReducer(state: WorkoutState, action: WorkoutAction): Work
       // so the idle "2:30" on the exercise screen stays adjustable.
       const now = Date.now();
       const rest = state.active.rest ?? {
+        startedAt: now,
         endsAt: now + REST_TIME_S * 1000,
         pausedAt: now,
       };

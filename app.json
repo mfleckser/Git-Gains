@@ -10,9 +10,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.mfleckser.learn-expo",
+      "appleTeamId": "59DS7GXW7W",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "CFBundleDisplayName": "Git Gains"
+        "CFBundleDisplayName": "Git Gains",
+        "NSSupportsLiveActivities": true
       }
     },
     "android": {
@@ -49,7 +51,8 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-asset",
-      "expo-widgets",
+      "./plugins/withWorkoutActivityAttributes",
+      "@bacons/apple-targets",
       [
         "expo-build-properties",
         {
