@@ -44,13 +44,12 @@ export default function RootLayout() {
   }
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) {
         setAuthReady(true);
       }
+      devLogin();
     });
-
-    devLogin();
   }, []);
 
   if (!authReady) {

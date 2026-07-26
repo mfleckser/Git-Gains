@@ -16,10 +16,18 @@ supabase migration new <name>  # Create a new migration file
 ## Architecture
 
 ### Stack
-- **Expo Router v6** — file-based routing. Tab screens live in `app/(tabs)/`, modal screens at the root `app/` level.
+- **Expo SDK 57** (React Native 0.86, React 19.2). New Architecture and React Compiler are both on.
+- **Expo Router** — file-based routing. Tab screens live in `app/(tabs)/`, modal screens at the root `app/` level.
 - **Supabase** — PostgreSQL backend with Row Level Security. Client singleton in `lib/supabase.ts`. All data access goes through `lib/api.ts`.
 - **AppDataContext** (`lib/AppDataContext.tsx`) — session-level cache for exercises, templates, and workouts. Loads all three in parallel on startup via `Promise.all`. Exposes `refreshExercises()`, `refreshTemplates()`, `refreshWorkouts()` for targeted re-fetches after mutations. All screens read from this context — no per-screen fetches.
-- **WorkoutContext** (`lib/WorkoutContext.tsx`) — global state for the in-progress workout. Uses `useReducer`. Side effects (async saves) happen in provider callbacks, not in the reducer. Calls `refreshWorkouts()` after saving a finished workout.
+- **WorkoutContext** (`lib/WorkoutContext.tsx`) — global state for the in-progress workout. Uses `useReducer`. Side effects (async saves) happen in provider callbacks, not in the reducer. Calls `refreshWorkouts()` after saving a finished workout. Also owns the rest timer and the currently-open exercise (see below).
+
+### Rest Timer
+`ActiveWorkout.rest` is `{ endsAt, pausedAt }` — a **deadline**, not a countdown. Screens derive remaining time with `restRemainingMs(rest, now)` and re-render on a 1 Hz interval; they never decrement a counter. This is what keeps the timer correct across navigation and app backgrounding, where JS is suspended and intervals stop firing.
+
+`ActiveWorkout.currentExerciseId` tracks the last exercise screen opened and is sticky — it is not cleared on navigating back.
+
+Both live in the `current_workout` AsyncStorage key alongside the rest of the workout. `LOAD_WORKOUT` defaults them, so payloads written by older builds still rehydrate.
 
 ### Data Flow
 All data is loaded once at startup in `AppDataContext` and cached for the session. Screens read from `useAppData()` — no `useEffect` data fetches in screen components. After mutations (create/update/delete), screens call the relevant `refresh*()` method to update the cache.
@@ -59,7 +67,7 @@ app/_layout.tsx          ← Root Stack; handles auth init; wraps in AppDataProv
 
 ### Git Workflow
 - Run `git add . && git commit` with a descriptive message whenever a feature is completed and the user confirms they're happy with it.
-- No GitHub remote yet — do not push. This note will be updated when a remote is added.
+- Remote is `git@github.com:mfleckser/Git-Gains.git`. Push only when the user explicitly asks.
 
 ### Key Conventions
 - Navigate home with `router.dismissAll()`, never `router.replace("/")`.

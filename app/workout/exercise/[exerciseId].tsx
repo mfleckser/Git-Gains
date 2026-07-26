@@ -32,19 +32,15 @@ function SetRow({
   useKg: boolean
 }) {
   const { updateSet, toggleSetComplete } = useWorkout();
-  const [weightText, setWeightText] = useState("");
-  const [repsText, setRepsText] = useState("");
-
-  useEffect(() => {
-    if (set.completed) {
-      if (set.weight !== 0) {
-        setWeightText(set.weight.toString());
-      }
-      if (set.reps !== 0) {
-        setRepsText(set.reps.toString());
-      }
-    }
-  });
+  // Seeded from the set so an already-logged set shows its values on mount
+  // (re-entering the screen, or rehydrating a workout from storage). Rows are
+  // keyed by set id, so a different set remounts rather than reusing this state.
+  const [weightText, setWeightText] = useState(() =>
+    set.completed && set.weight !== 0 ? set.weight.toString() : ""
+  );
+  const [repsText, setRepsText] = useState(() =>
+    set.completed && set.reps !== 0 ? set.reps.toString() : ""
+  );
 
   return (
     <View style={[styles.setRow, set.completed && styles.setRowCompleted]}>
@@ -118,8 +114,14 @@ export default function ExerciseScreen() {
     startRest, pauseRest, resumeRest, adjustRest,
   } = useWorkout();
   const { exerciseMap } = useAppData();
+
+  const workoutExercise = active?.workout.exercises.find(
+    (e) => e.id === workoutExerciseId
+  );
+  const exercise = workoutExercise ? exerciseMap.get(workoutExercise.exerciseId) : undefined;
+
   const [lastTime, setLastTime] = useState<WorkoutExercise | null>(null);
-  const [notesText, setNotesText] = useState("");
+  const [notesText, setNotesText] = useState(() => workoutExercise?.notes ?? "");
   const [useKg, setUseKg] = useState(false);
   // Re-sampled once a second to repaint the countdown. The timer itself is a
   // deadline in WorkoutContext, so it stays correct across nav and backgrounding.
@@ -127,24 +129,16 @@ export default function ExerciseScreen() {
   const player = useAudioPlayer(completeSound);
   const alertedForRef = useRef<number | null>(null);
 
-  const workoutExercise = active?.workout.exercises.find(
-    (e) => e.id === workoutExerciseId
-  );
-  const exercise = workoutExercise ? exerciseMap.get(workoutExercise.exerciseId) : undefined;
-
   const rest = active?.rest ?? null;
   const restPaused = rest === null || rest.pausedAt !== null;
   const remainingMs = rest ? restRemainingMs(rest, now) : REST_TIME_S * 1000;
   const remainingS = Math.ceil(remainingMs / 1000);
 
+  const catalogExerciseId = workoutExercise?.exerciseId;
   useEffect(() => {
-    if (!workoutExercise) return;
-    getLastWorkoutExercise(workoutExercise.exerciseId).then(setLastTime);
-
-    // Initialize set notes
-    const prevNotes = workoutExercise?.notes;
-    if (prevNotes) setNotesText(prevNotes);
-  }, [workoutExercise?.exerciseId]);
+    if (!catalogExerciseId) return;
+    getLastWorkoutExercise(catalogExerciseId).then(setLastTime);
+  }, [catalogExerciseId]);
 
   const exerciseExists = !!workoutExercise;
   useEffect(() => {
@@ -153,11 +147,15 @@ export default function ExerciseScreen() {
 
   useEffect(() => {
     if (restPaused) return;
-    // Resync immediately so resuming doesn't show a stale value for up to a second.
-    setNow(Date.now());
+    // Depends on `rest` so a resume or a freshly started timer resamples the
+    // clock right away rather than rendering a stale value for up to a second.
+    const resync = setTimeout(() => setNow(Date.now()), 0);
     const intervalRef = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(intervalRef);
-  }, [restPaused]);
+    return () => {
+      clearTimeout(resync);
+      clearInterval(intervalRef);
+    };
+  }, [restPaused, rest]);
 
   // Fire once per rest period, on the tick where it hits zero. Only works while
   // this screen is mounted and the app is foregrounded.
