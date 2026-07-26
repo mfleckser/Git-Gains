@@ -1,6 +1,9 @@
 import type { WorkoutTemplate } from "../types";
 import {
+  ActiveWorkout,
   initialWorkoutState,
+  REST_TIME_S,
+  restRemainingMs,
   workoutReducer,
   WorkoutState,
 } from "../workoutReducer";
@@ -111,5 +114,112 @@ describe("workoutReducer", () => {
     });
     sets = state.active!.workout.exercises[0].sets;
     expect(sets[1].completed).toBe(false);
+  });
+});
+
+describe("rest timer", () => {
+  const T0 = new Date("2026-07-25T10:00:00Z").getTime();
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(T0);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  function toggleFirstSet(state: WorkoutState): WorkoutState {
+    const we = state.active!.workout.exercises[0];
+    return workoutReducer(state, {
+      type: "TOGGLE_SET_COMPLETE",
+      payload: { workoutExerciseId: we.id, setId: we.sets[0].id },
+    });
+  }
+
+  test("START_WORKOUT leaves rest and currentExerciseId unset", () => {
+    const state = startFromTemplate();
+    expect(state.active!.rest).toBeNull();
+    expect(state.active!.currentExerciseId).toBeNull();
+  });
+
+  test("completing a set starts rest; un-completing leaves it alone", () => {
+    let state = toggleFirstSet(startFromTemplate());
+    expect(state.active!.rest).toEqual({ endsAt: T0 + REST_TIME_S * 1000, pausedAt: null });
+
+    jest.setSystemTime(T0 + 5_000);
+    const started = state.active!.rest;
+    state = toggleFirstSet(state);
+    expect(state.active!.workout.exercises[0].sets[0].completed).toBe(false);
+    expect(state.active!.rest).toBe(started);
+  });
+
+  test("pause freezes remaining, resume continues from it", () => {
+    let state = toggleFirstSet(startFromTemplate());
+
+    jest.setSystemTime(T0 + 20_000);
+    state = workoutReducer(state, { type: "PAUSE_REST" });
+    const frozen = restRemainingMs(state.active!.rest);
+    expect(frozen).toBe((REST_TIME_S - 20) * 1000);
+
+    // Time passes while paused; remaining must not move.
+    jest.setSystemTime(T0 + 80_000);
+    expect(restRemainingMs(state.active!.rest)).toBe(frozen);
+
+    state = workoutReducer(state, { type: "RESUME_REST" });
+    expect(state.active!.rest!.pausedAt).toBeNull();
+    expect(restRemainingMs(state.active!.rest)).toBe(frozen);
+  });
+
+  test("ADJUST_REST shifts the deadline and clamps at zero remaining", () => {
+    let state = toggleFirstSet(startFromTemplate());
+
+    state = workoutReducer(state, { type: "ADJUST_REST", payload: { deltaS: 30 } });
+    expect(restRemainingMs(state.active!.rest)).toBe((REST_TIME_S + 30) * 1000);
+
+    state = workoutReducer(state, { type: "ADJUST_REST", payload: { deltaS: -9999 } });
+    expect(restRemainingMs(state.active!.rest)).toBe(0);
+  });
+
+  test("ADJUST_REST with no rest yet seeds a paused timer at the default duration", () => {
+    const state = workoutReducer(startFromTemplate(), {
+      type: "ADJUST_REST",
+      payload: { deltaS: 30 },
+    });
+    expect(state.active!.rest).toEqual({
+      endsAt: T0 + (REST_TIME_S + 30) * 1000,
+      pausedAt: T0,
+    });
+  });
+
+  test("SET_CURRENT_EXERCISE is sticky and returns the same state when unchanged", () => {
+    let state = startFromTemplate();
+    const weId = state.active!.workout.exercises[0].id;
+
+    state = workoutReducer(state, {
+      type: "SET_CURRENT_EXERCISE",
+      payload: { workoutExerciseId: weId },
+    });
+    expect(state.active!.currentExerciseId).toBe(weId);
+
+    const same = workoutReducer(state, {
+      type: "SET_CURRENT_EXERCISE",
+      payload: { workoutExerciseId: weId },
+    });
+    expect(same).toBe(state);
+  });
+
+  test("LOAD_WORKOUT defaults the fields missing from older persisted payloads", () => {
+    const legacy = {
+      workout: startFromTemplate().active!.workout,
+      startedAt: new Date(T0),
+    } as ActiveWorkout;
+
+    const state = workoutReducer(initialWorkoutState, {
+      type: "LOAD_WORKOUT",
+      payload: legacy,
+    });
+    expect(state.active!.rest).toBeNull();
+    expect(state.active!.currentExerciseId).toBeNull();
   });
 });

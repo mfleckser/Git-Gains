@@ -4,10 +4,11 @@ import { useWorkout } from "@/lib/WorkoutContext";
 import { getLastWorkoutExercise } from "@/lib/api";
 import type { WorkoutExercise, WorkoutSet } from "@/lib/types";
 import { kgToLb, lbToKg, roundTenth } from "@/lib/units";
+import { REST_TIME_S, restRemainingMs } from "@/lib/workoutReducer";
 import { Ionicons } from "@expo/vector-icons";
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { Stack, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -24,13 +25,11 @@ import {
 function SetRow({
   set,
   workoutExerciseId,
-  useKg,
-  resetRestTimer
+  useKg
 }: {
   set: WorkoutSet;
   workoutExerciseId: string;
-  useKg: boolean,
-  resetRestTimer: () => void
+  useKg: boolean
 }) {
   const { updateSet, toggleSetComplete } = useWorkout();
   const [weightText, setWeightText] = useState("");
@@ -86,7 +85,6 @@ function SetRow({
         onPress={() => {
           toggleSetComplete(workoutExerciseId, set.id);
           if (!set.completed) {
-            resetRestTimer();
             const weight = parseFloat(weightText);
             const lbsWeight = useKg ? roundTenth(kgToLb(weight)) : weight;
             updateSet(workoutExerciseId, set.id, "weight", isNaN(lbsWeight) ? 0 : lbsWeight);
@@ -114,23 +112,30 @@ setAudioModeAsync({
 });
 
 export default function ExerciseScreen() {
-  const REST_TIME_S = 150;
-
   const { exerciseId: workoutExerciseId } = useLocalSearchParams<{ exerciseId: string }>();
-  const { active, addSet, setNotes } = useWorkout();
+  const {
+    active, addSet, setNotes, setCurrentExercise,
+    startRest, pauseRest, resumeRest, adjustRest,
+  } = useWorkout();
   const { exerciseMap } = useAppData();
   const [lastTime, setLastTime] = useState<WorkoutExercise | null>(null);
   const [notesText, setNotesText] = useState("");
   const [useKg, setUseKg] = useState(false);
-  const [restTimerPaused, setRestTimerPaused] = useState(true);
-  const [restSeconds, setRestSeconds] = useState(REST_TIME_S);
+  // Re-sampled once a second to repaint the countdown. The timer itself is a
+  // deadline in WorkoutContext, so it stays correct across nav and backgrounding.
+  const [now, setNow] = useState(() => Date.now());
   const player = useAudioPlayer(completeSound);
+  const alertedForRef = useRef<number | null>(null);
 
   const workoutExercise = active?.workout.exercises.find(
     (e) => e.id === workoutExerciseId
   );
   const exercise = workoutExercise ? exerciseMap.get(workoutExercise.exerciseId) : undefined;
 
+  const rest = active?.rest ?? null;
+  const restPaused = rest === null || rest.pausedAt !== null;
+  const remainingMs = rest ? restRemainingMs(rest, now) : REST_TIME_S * 1000;
+  const remainingS = Math.ceil(remainingMs / 1000);
 
   useEffect(() => {
     if (!workoutExercise) return;
@@ -141,34 +146,38 @@ export default function ExerciseScreen() {
     if (prevNotes) setNotesText(prevNotes);
   }, [workoutExercise?.exerciseId]);
 
+  const exerciseExists = !!workoutExercise;
   useEffect(() => {
-    const intervalRef = setInterval(() => {
-      if (!restTimerPaused)
-        setRestSeconds(prev => {
-        if (prev <= 1) {
-          setRestTimerPaused(true);
-          if (prev === 1) {
-            Vibration.vibrate([800, 800, 800]);
-            player.seekTo(0);
-            player.play();
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000)
+    if (exerciseExists) setCurrentExercise(workoutExerciseId);
+  }, [workoutExerciseId, exerciseExists, setCurrentExercise]);
 
-    return () => {
-      clearInterval(intervalRef);
-    };
-  }, [restTimerPaused]);
+  useEffect(() => {
+    if (restPaused) return;
+    // Resync immediately so resuming doesn't show a stale value for up to a second.
+    setNow(Date.now());
+    const intervalRef = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(intervalRef);
+  }, [restPaused]);
 
-  const resetRestTimer = () => {
-    setRestTimerPaused(false);
-    setRestSeconds(REST_TIME_S);
-  }
+  // Fire once per rest period, on the tick where it hits zero. Only works while
+  // this screen is mounted and the app is foregrounded.
+  useEffect(() => {
+    if (!rest || remainingMs > 0) return;
+    if (alertedForRef.current === rest.endsAt) return;
+    alertedForRef.current = rest.endsAt;
+    Vibration.vibrate([800, 800, 800]);
+    player.seekTo(0);
+    player.play();
+  }, [rest, remainingMs, player]);
 
-  const formatTime = (seconds: number) => { return `${Math.floor(restSeconds / 60)}:${String(restSeconds % 60).padStart(2, "0")}` };
+  const onToggleRest = () => {
+    if (rest === null) startRest();
+    else if (rest.pausedAt !== null) resumeRest();
+    else pauseRest();
+  };
+
+  const formatTime = (seconds: number) =>
+    `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
   const onEditNotes = (v: string) => {
     setNotes(workoutExerciseId, v);
@@ -226,7 +235,7 @@ export default function ExerciseScreen() {
               </View>
             }
             renderItem={({ item }) => (
-              <SetRow set={item} workoutExerciseId={workoutExerciseId} useKg={useKg} resetRestTimer={resetRestTimer} />
+              <SetRow set={item} workoutExerciseId={workoutExerciseId} useKg={useKg} />
             )}
             ListFooterComponent={
               <TouchableOpacity
@@ -250,22 +259,22 @@ export default function ExerciseScreen() {
           />
           <View style={styles.restTimerContainer}>
             <TouchableOpacity
-              onPress={() => {setRestTimerPaused(prev => !prev)}}
+              onPress={onToggleRest}
               activeOpacity={0.7}
               style={styles.restTimerPauseButton}
             >
-              <Ionicons name={restTimerPaused ? "play" : "pause"} size={16} style={{color: "#007AFF"}}/>
+              <Ionicons name={restPaused ? "play" : "pause"} size={16} style={{color: "#007AFF"}}/>
             </TouchableOpacity>
-            <Text style={styles.restTimerText}>{formatTime(restSeconds)}</Text>
+            <Text style={styles.restTimerText}>{formatTime(remainingS)}</Text>
             <View style={{display: "flex", flexDirection: "row"}}>
               <TouchableOpacity
-                onPress={() => setRestSeconds(prev => Math.max(prev - 30, 0))}
+                onPress={() => adjustRest(-30)}
                 activeOpacity={0.7}
               >
                 <Text style={styles.adjustTimerButton}>-30</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setRestSeconds(prev => prev + 30)}
+                onPress={() => adjustRest(30)}
                 activeOpacity={0.7}
               >
                 <Text style={styles.adjustTimerButton}>+30</Text>

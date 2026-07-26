@@ -15,6 +15,7 @@ import type { Annotation, Workout, WorkoutTemplate } from "./types";
 import {
   ActiveWorkout,
   initialWorkoutState,
+  REST_TIME_S,
   workoutReducer,
 } from "./workoutReducer";
 
@@ -33,6 +34,11 @@ type WorkoutContextValue = {
   toggleSetComplete: (workoutExerciseId: string, setId: string) => void;
   setAnnotation: (workoutExerciseId: string, annotation: Annotation) => void;
   setNotes: (workoutExerciseId: string, notes: string) => void;
+  setCurrentExercise: (workoutExerciseId: string) => void;
+  startRest: (durationS?: number) => void;
+  pauseRest: () => void;
+  resumeRest: () => void;
+  adjustRest: (deltaS: number) => void;
   finishWorkout: () => void;
   discardWorkout: () => void;
   loadWorkout: (activeWorkout: ActiveWorkout) => void;
@@ -84,6 +90,26 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
       dispatch({ type: "SET_NOTES", payload: { workoutExerciseId, notes } });
     }, []);
 
+  const setCurrentExercise = useCallback((workoutExerciseId: string) => {
+    dispatch({ type: "SET_CURRENT_EXERCISE", payload: { workoutExerciseId } });
+  }, []);
+
+  const startRest = useCallback((durationS: number = REST_TIME_S) => {
+    dispatch({ type: "START_REST", payload: { durationS } });
+  }, []);
+
+  const pauseRest = useCallback(() => {
+    dispatch({ type: "PAUSE_REST" });
+  }, []);
+
+  const resumeRest = useCallback(() => {
+    dispatch({ type: "RESUME_REST" });
+  }, []);
+
+  const adjustRest = useCallback((deltaS: number) => {
+    dispatch({ type: "ADJUST_REST", payload: { deltaS } });
+  }, []);
+
   const finishWorkout = useCallback(() => {
     if (!state.active) return;
     const now = new Date();
@@ -127,8 +153,9 @@ export function WorkoutProvider({ children }: { children: React.ReactNode }) {
     completedWorkout: state.completedWorkout,
     startWorkout, addExercise, addSet, updateSet,
     toggleSetComplete, setAnnotation, finishWorkout,
-    discardWorkout, loadWorkout, setNotes
-  }), [state.active, state.completedWorkout, startWorkout, addExercise, addSet, updateSet, toggleSetComplete, setAnnotation, finishWorkout, discardWorkout, loadWorkout, setNotes]);
+    discardWorkout, loadWorkout, setNotes,
+    setCurrentExercise, startRest, pauseRest, resumeRest, adjustRest
+  }), [state.active, state.completedWorkout, startWorkout, addExercise, addSet, updateSet, toggleSetComplete, setAnnotation, finishWorkout, discardWorkout, loadWorkout, setNotes, setCurrentExercise, startRest, pauseRest, resumeRest, adjustRest]);
 
 
   return (
