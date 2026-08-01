@@ -1,6 +1,6 @@
-import { deriveActivityProps, isExerciseComplete } from "../liveActivityProps";
+import { deriveActivityProps } from "../liveActivityProps";
 import type { Exercise, WorkoutExercise, WorkoutSet } from "../types";
-import type { ActiveWorkout } from "../workoutReducer";
+import { isExerciseComplete, type ActiveWorkout } from "../workoutReducer";
 
 const T0 = new Date("2026-07-25T10:00:00Z");
 

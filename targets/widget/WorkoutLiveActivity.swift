@@ -36,9 +36,13 @@ private struct ElapsedTimer: View {
   let state: WorkoutActivityAttributes.ContentState
   let size: CGFloat
   var color: Color = Palette.green
+  /// Pass false where the timer is right-aligned. Reserving room for the hours
+  /// field leaves the glyphs floating inside an over-wide frame, so a trailing
+  /// timer looks detached from the edge. Minutes simply run past 60.
+  var showsHours: Bool = true
 
   var body: some View {
-    Text(timerInterval: state.elapsedRange, countsDown: false)
+    Text(timerInterval: state.elapsedRange, countsDown: false, showsHours: showsHours)
       .font(.system(size: size, weight: .medium).monospacedDigit())
       .foregroundStyle(color)
   }
@@ -52,9 +56,18 @@ private struct RestTimer: View {
 
   var body: some View {
     if let range = state.restRange {
-      Text(timerInterval: range, pauseTime: state.restPausedAt, countsDown: true)
-        .font(.system(size: size, weight: .semibold).monospacedDigit())
-        .foregroundStyle(state.isRestPaused ? Palette.grey : Palette.blue)
+      // showsHours defaults to true, which reserves width for "H:MM:SS" while
+      // only ever drawing "2:30" — the glyphs then sit left inside an over-wide
+      // frame and the timer looks like it isn't right-aligned. Rest is always
+      // well under an hour, so drop the hours field.
+      Text(
+        timerInterval: range,
+        pauseTime: state.restPausedAt,
+        countsDown: true,
+        showsHours: false
+      )
+      .font(.system(size: size, weight: .semibold).monospacedDigit())
+      .foregroundStyle(state.isRestPaused ? Palette.grey : Palette.blue)
     }
   }
 }
@@ -69,7 +82,7 @@ private struct GlanceTimer: View {
     if state.isResting {
       RestTimer(state: state, size: size)
     } else {
-      ElapsedTimer(state: state, size: size)
+      ElapsedTimer(state: state, size: size, showsHours: false)
     }
   }
 }
@@ -90,30 +103,48 @@ private struct LockScreenBanner: View {
         .font(.caption)
         .foregroundStyle(Palette.grey)
 
+        // The timer gets an explicit width with trailing alignment. Its intrinsic
+        // width cannot be trusted — SwiftUI can't measure a live timer's glyphs,
+        // so `fixedSize()` reports something enormous and pushes the rest of the
+        // row off the banner entirely.
         HStack(alignment: .center, spacing: 12) {
           VStack(alignment: .leading, spacing: 2) {
             Text(exerciseName)
               .font(.title3.bold())
               .foregroundStyle(.white)
               .lineLimit(1)
-            if let setLabel = state.setLabel {
-              Text(setLabel).font(.caption).foregroundStyle(Palette.grey)
+            HStack(spacing: 6) {
+              if let setLabel = state.setLabel {
+                Text(setLabel)
+              }
+              if state.setLabel != nil, state.lastSetSummary != nil {
+                Text("·")
+              }
+              if let lastSet = state.lastSetSummary {
+                Text("Last \(lastSet)")
+              }
             }
+            .font(.caption)
+            .foregroundStyle(Palette.grey)
+            .lineLimit(1)
           }
-          Spacer()
-          VStack(alignment: .trailing, spacing: 2) {
+
+          Spacer(minLength: 8)
+
+          Group {
             if state.isResting {
-              RestTimer(state: state, size: 34)
+              RestTimer(state: state, size: 36)
             } else {
-              ElapsedTimer(state: state, size: 34)
-            }
-            if let lastSet = state.lastSetSummary {
-              Text("Last \(lastSet)").font(.caption).foregroundStyle(Palette.grey)
+              ElapsedTimer(state: state, size: 36, showsHours: false)
             }
           }
+          .frame(width: 130, alignment: .trailing)
         }
       }
       .padding(16)
+      // Without this the VStack sizes to its content and the whole block sits
+      // clustered to the left of the banner.
+      .frame(maxWidth: .infinity, alignment: .leading)
     } else {
       VStack(alignment: .leading, spacing: 8) {
         HStack {
@@ -139,6 +170,7 @@ private struct LockScreenBanner: View {
         .foregroundStyle(Palette.grey)
       }
       .padding(16)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 }

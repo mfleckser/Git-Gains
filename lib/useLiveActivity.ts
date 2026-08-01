@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import WorkoutLiveActivity from "@/modules/workout-live-activity";
 import { deriveActivityProps, type WorkoutActivityProps } from "./liveActivityProps";
 import type { Exercise, Workout } from "./types";
@@ -30,6 +31,18 @@ export function useLiveActivity(
   const lastSentRef = useRef<string | null>(null);
   const startingRef = useRef(false);
   const reclaimedRef = useRef(false);
+
+  // ActivityKit refuses to *start* an activity unless the app is foreground
+  // ("Target is not foreground"), though it will happily update or end one from
+  // the background. A workout rehydrated from storage during a background launch
+  // therefore can't open its activity yet, so retry when we next come forward.
+  const [foregroundTick, setForegroundTick] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (status) => {
+      if (status === "active") setForegroundTick((t) => t + 1);
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     const native = WorkoutLiveActivity;
@@ -69,7 +82,9 @@ export function useLiveActivity(
 
     const props = deriveActivityProps(active, exerciseMap);
     const serialized = JSON.stringify(props);
-    if (serialized === lastSentRef.current) return;
+    // Unchanged props are only safe to skip once an activity actually exists —
+    // otherwise a start that failed for being backgrounded would never retry.
+    if (serialized === lastSentRef.current && idRef.current) return;
     lastSentRef.current = serialized;
     lastPropsRef.current = props;
 
@@ -88,12 +103,12 @@ export function useLiveActivity(
         idRef.current = id;
       })
       .catch(() => {
-        // Live Activities are switched off for this app; stop retrying until the
-        // props change again.
+        // Backgrounded, or Live Activities switched off for this app. Clearing
+        // this lets the next props change or foreground transition try again.
         lastSentRef.current = null;
       })
       .finally(() => {
         startingRef.current = false;
       });
-  }, [active, completedWorkout, exerciseMap]);
+  }, [active, completedWorkout, exerciseMap, foregroundTick]);
 }

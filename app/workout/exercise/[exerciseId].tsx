@@ -4,7 +4,7 @@ import { useWorkout } from "@/lib/WorkoutContext";
 import { getLastWorkoutExercise } from "@/lib/api";
 import type { WorkoutExercise, WorkoutSet } from "@/lib/types";
 import { kgToLb, lbToKg, roundTenth } from "@/lib/units";
-import { REST_TIME_S, restRemainingMs } from "@/lib/workoutReducer";
+import { isExerciseComplete, REST_TIME_S, restRemainingMs } from "@/lib/workoutReducer";
 import { Ionicons } from "@expo/vector-icons";
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { Stack, useLocalSearchParams } from "expo-router";
@@ -140,10 +140,13 @@ export default function ExerciseScreen() {
     getLastWorkoutExercise(catalogExerciseId).then(setLastTime);
   }, [catalogExerciseId]);
 
-  const exerciseExists = !!workoutExercise;
+  // Opening a finished exercise doesn't claim it: there is no next set to show,
+  // so the Live Activity is better off displaying the workout as a whole.
+  // Checking a set here claims it again via the reducer.
+  const claimable = !!workoutExercise && !isExerciseComplete(workoutExercise);
   useEffect(() => {
-    if (exerciseExists) setCurrentExercise(workoutExerciseId);
-  }, [workoutExerciseId, exerciseExists, setCurrentExercise]);
+    if (claimable) setCurrentExercise(workoutExerciseId);
+  }, [workoutExerciseId, claimable, setCurrentExercise]);
 
   useEffect(() => {
     if (restPaused) return;

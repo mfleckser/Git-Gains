@@ -1,5 +1,5 @@
-import type { Exercise, WorkoutExercise } from "./types";
-import type { ActiveWorkout } from "./workoutReducer";
+import type { Exercise } from "./types";
+import { isExerciseComplete, type ActiveWorkout } from "./workoutReducer";
 
 /**
  * Everything the Live Activity renders.
@@ -30,11 +30,6 @@ export type WorkoutActivityProps = {
   /** Non-null renders the countdown frozen at the pause point. */
   restPausedAtMs: number | null;
 };
-
-/** An exercise is done when it has sets and all of them are checked. */
-export function isExerciseComplete(we: WorkoutExercise): boolean {
-  return we.sets.length > 0 && we.sets.every((s) => s.completed);
-}
 
 function formatSet(weight: number, reps: number): string {
   return weight > 0 ? `${weight} × ${reps}` : `BW × ${reps}`;

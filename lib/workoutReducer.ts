@@ -30,6 +30,11 @@ export type ActiveWorkout = {
   rest: RestTimer | null;
 };
 
+/** An exercise is done when it has sets and all of them are checked. */
+export function isExerciseComplete(we: WorkoutExercise): boolean {
+  return we.sets.length > 0 && we.sets.every((s) => s.completed);
+}
+
 /** Milliseconds left on a rest timer, frozen at the pause point when paused. */
 export function restRemainingMs(rest: RestTimer | null, now: number = Date.now()): number {
   if (!rest) return 0;
@@ -202,11 +207,21 @@ export function workoutReducer(state: WorkoutState, action: WorkoutAction): Work
       const rest = wasCompleted
         ? state.active.rest
         : { startedAt, endsAt: startedAt + REST_TIME_S * 1000, pausedAt: null };
+
+      // Toggling a set makes that exercise the current one — except when the
+      // toggle finished it, in which case there is nothing left to work on and
+      // the Live Activity should fall back to showing the workout as a whole.
+      // Unchecking a set on a finished exercise makes it current again.
+      const toggled = exercises.find((we) => we.id === workoutExerciseId);
+      const currentExerciseId =
+        toggled && isExerciseComplete(toggled) ? null : workoutExerciseId;
+
       return {
         ...state,
         active: {
           ...state.active,
           rest,
+          currentExerciseId,
           workout: { ...state.active.workout, exercises },
         },
       };

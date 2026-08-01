@@ -219,6 +219,38 @@ describe("rest timer", () => {
     expect(same).toBe(state);
   });
 
+  test("finishing an exercise's last set clears it as the current exercise", () => {
+    let state = startFromTemplate();
+    const we = state.active!.workout.exercises[0];
+
+    // Checking a set mid-exercise makes it current.
+    state = workoutReducer(state, {
+      type: "TOGGLE_SET_COMPLETE",
+      payload: { workoutExerciseId: we.id, setId: we.sets[0].id },
+    });
+    expect(state.active!.currentExerciseId).toBe(we.id);
+
+    state = workoutReducer(state, {
+      type: "TOGGLE_SET_COMPLETE",
+      payload: { workoutExerciseId: we.id, setId: we.sets[1].id },
+    });
+    expect(state.active!.currentExerciseId).toBe(we.id);
+
+    // The last one finishes the exercise, so there is nothing left to work on.
+    state = workoutReducer(state, {
+      type: "TOGGLE_SET_COMPLETE",
+      payload: { workoutExerciseId: we.id, setId: we.sets[2].id },
+    });
+    expect(state.active!.currentExerciseId).toBeNull();
+
+    // Unchecking gives it back.
+    state = workoutReducer(state, {
+      type: "TOGGLE_SET_COMPLETE",
+      payload: { workoutExerciseId: we.id, setId: we.sets[2].id },
+    });
+    expect(state.active!.currentExerciseId).toBe(we.id);
+  });
+
   test("LOAD_WORKOUT defaults the fields missing from older persisted payloads", () => {
     const legacy = {
       workout: startFromTemplate().active!.workout,
