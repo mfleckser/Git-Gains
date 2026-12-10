@@ -1,4 +1,9 @@
 import { createRun } from "@/lib/api";
+import { useAppData } from "@/lib/AppDataContext";
+import DateTimePicker, {
+    DateTimePickerAndroid,
+    type DateTimePickerChangeEvent,
+} from "@react-native-community/datetimepicker";
 import { router } from "expo-router";
 import { useState } from "react";
 import {
@@ -12,16 +17,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-
-const TAGS = ["easy", "hard", "distance", "interval"] as const;
-type Tag = (typeof TAGS)[number];
-
-const TAG_COLORS: Record<Tag, { bg: string; text: string }> = {
-    easy: { bg: "#1B3B2A", text: "#34C759" },
-    hard: { bg: "#3B1B1B", text: "#FF453A" },
-    distance: { bg: "#1B2A3B", text: "#0A84FF" },
-    interval: { bg: "#3B2F1B", text: "#FF9F0A" },
-};
+import { TAG_COLORS, TAGS, type Tag } from "@/lib/runTags";
 
 export default function NewRunScreen() {
     const [distance, setDistance] = useState("");
@@ -29,13 +25,50 @@ export default function NewRunScreen() {
     const [seconds, setSeconds] = useState("");
     const [tag, setTag] = useState<Tag | null>(null);
     const [notes, setNotes] = useState("");
+    // null means "now": created_at is omitted and the DB default applies.
+    const [runDate, setRunDate] = useState<Date | null>(null);
+    const [showPicker, setShowPicker] = useState(false);
+    const { refreshRuns } = useAppData();
 
-    const handleSave = () => {
+    const handleSave = async () => {
         const dist = parseFloat(distance || "0");
         const duration = 60 * parseInt(minutes || "0") + parseInt(seconds || "0");
-        createRun(dist, duration, tag || "", notes);
+        await createRun(dist, duration, tag || "", notes, runDate ?? undefined);
+        await refreshRuns();
         router.back();
     }
+
+    const handleDateChange = (_: DateTimePickerChangeEvent, date: Date) => {
+        // Clamp in case the picker's maximumDate went stale while open.
+        const now = new Date();
+        setRunDate(date > now ? now : date);
+    };
+
+    const openDatePicker = () => {
+        if (Platform.OS !== "android") {
+            setShowPicker((s) => !s);
+            return;
+        }
+        // Android has no combined datetime mode: pick the date, then the time.
+        const now = new Date();
+        DateTimePickerAndroid.open({
+            mode: "date",
+            value: runDate ?? now,
+            maximumDate: now,
+            onValueChange: (_, date) => {
+                DateTimePickerAndroid.open({
+                    mode: "time",
+                    value: date,
+                    onValueChange: handleDateChange,
+                });
+            },
+        });
+    };
+
+    const clearDate = () => {
+        setRunDate(null);
+        setShowPicker(false);
+    };
 
     return (
         <SafeAreaView style={styles.container}>
@@ -129,6 +162,51 @@ export default function NewRunScreen() {
                             );
                         })}
                     </View>
+
+                    {/* Date */}
+                    <Text style={styles.label}>Date (optional)</Text>
+                    <View style={styles.dateRow}>
+                        <TouchableOpacity
+                            style={styles.dateButton}
+                            onPress={openDatePicker}
+                            activeOpacity={0.7}
+                        >
+                            <Text
+                                style={[
+                                    styles.dateText,
+                                    !runDate && styles.dateTextPlaceholder,
+                                ]}
+                            >
+                                {runDate
+                                    ? runDate.toLocaleString(undefined, {
+                                          dateStyle: "medium",
+                                          timeStyle: "short",
+                                      })
+                                    : "Now"}
+                            </Text>
+                        </TouchableOpacity>
+                        {runDate && (
+                            <TouchableOpacity
+                                onPress={clearDate}
+                                activeOpacity={0.7}
+                                hitSlop={8}
+                            >
+                                <Text style={styles.dateClear}>Reset</Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                    {showPicker && Platform.OS !== "android" && (
+                        <DateTimePicker
+                            value={runDate ?? new Date()}
+                            mode="datetime"
+                            display="inline"
+                            maximumDate={new Date()}
+                            onValueChange={handleDateChange}
+                            themeVariant="dark"
+                            accentColor="#007AFF"
+                            style={styles.datePicker}
+                        />
+                    )}
 
                     {/* Notes */}
                     <Text style={styles.label}>Notes (optional)</Text>
@@ -260,6 +338,35 @@ const styles = StyleSheet.create({
         fontSize: 14,
         fontWeight: "600",
         textTransform: "capitalize",
+    },
+    // Date
+    dateRow: {
+        backgroundColor: "#1C1C1E",
+        borderRadius: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        paddingRight: 14,
+        marginBottom: 16,
+    },
+    dateButton: {
+        flex: 1,
+        padding: 14,
+    },
+    dateText: {
+        color: "#FFFFFF",
+        fontSize: 16,
+    },
+    dateTextPlaceholder: {
+        color: "#8E8E93",
+    },
+    dateClear: {
+        color: "#007AFF",
+        fontSize: 15,
+        fontWeight: "600",
+    },
+    datePicker: {
+        marginTop: -8,
+        marginBottom: 16,
     },
     // Notes
     notesInput: {

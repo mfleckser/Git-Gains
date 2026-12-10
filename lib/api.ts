@@ -307,10 +307,18 @@ export async function getRunById(id: string): Promise<Run> {
   return data;
 }
 
-export async function createRun(distance: number, duration: number, tag?: string, notes?: string): Promise<Run> {
+// createdAt is optional: when omitted, the column is left out of the insert so
+// the DB default (now()) applies.
+export async function createRun(distance: number, duration: number, tag?: string, notes?: string, createdAt?: Date): Promise<Run> {
   const {error, data} = await supabase
     .from("runs")
-    .insert({distance, duration, tag, notes})
+    .insert({
+      distance,
+      duration,
+      tag,
+      notes,
+      ...(createdAt ? {created_at: createdAt.toISOString()} : {}),
+    })
     .select()
     .single();
   if (error) throw error;

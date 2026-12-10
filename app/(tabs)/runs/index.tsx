@@ -1,9 +1,10 @@
 import { deleteRun, formatDuration } from "@/lib/api";
 import { useAppData } from "@/lib/AppDataContext";
+import { TAG_COLORS, tagColors } from "@/lib/runTags";
 import { Run } from "@/lib/types";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
     Alert,
     FlatList,
@@ -43,15 +44,10 @@ function formatPace(distance: number, duration: number): string {
     return `${m}:${s.toString().padStart(2, "0")} /mi`;
 }
 
-const TAG_COLORS: Record<string, { bg: string; text: string }> = {
-    easy: { bg: "#1B3B2A", text: "#34C759" },
-    hard: { bg: "#3B1B1B", text: "#FF453A" },
-    distance: { bg: "#1B2A3B", text: "#0A84FF" },
-    interval: { bg: "#3B2F1B", text: "#FF9F0A" },
-};
+const RACE_COLOR = TAG_COLORS.race.text;
 
 function RunTag({ tag }: { tag: string }) {
-    const colors = TAG_COLORS[tag] ?? { bg: "#2C2C2E", text: "#8E8E93" };
+    const colors = tagColors(tag);
     return (
         <View style={[styles.tag, { backgroundColor: colors.bg }]}>
             <Text style={[styles.tagText, { color: colors.text }]}>{tag}</Text>
@@ -65,14 +61,24 @@ function RunRow({ data }: { data: Run }) {
     const handleDelete = () => {
         Alert.alert(`Delete run on ${formatDate(data.created_at)}?`, "", [
             {text: "Cancel", style: "cancel"},
-            {text: "Delete", style: "destructive", onPress: () => {deleteRun(data.id)}}
+            {text: "Delete", style: "destructive", onPress: async () => {
+                await deleteRun(data.id);
+                await refreshRuns();
+            }}
         ]);
     }
 
+    const isRace = data.tag === "race";
+
     return (
-        <TouchableOpacity style={styles.card} activeOpacity={1}>
-            <View style={styles.cardHeader}>
-                <Text style={styles.cardTitle}>{formatDate(data.created_at)}</Text>
+        <TouchableOpacity style={[styles.card, isRace && styles.raceCard]} activeOpacity={1}>
+            <View style={[styles.cardHeader, isRace && styles.raceCardHeader]}>
+                <View style={styles.cardTitleRow}>
+                    {isRace ? (
+                        <Ionicons name="trophy" size={15} color={RACE_COLOR} />
+                    ) : null}
+                    <Text style={styles.cardTitle}>{formatDate(data.created_at)}</Text>
+                </View>
                 <Text style={styles.cardTime}>{formatTime(data.created_at)}</Text>
             </View>
             <View style={styles.cardStats}>
@@ -108,8 +114,6 @@ function RunRow({ data }: { data: Run }) {
 export default function RunsScreen() {
     const { runs, refreshRuns } = useAppData();
     const [refreshing, setRefreshing] = useState(false);
-
-    useEffect(() => {refreshRuns()}, [runs]);
 
     return (
         <SafeAreaView style={styles.container}>
@@ -180,6 +184,21 @@ const styles = StyleSheet.create({
         borderBottomWidth: 2,
         borderBottomColor: "#48484A",
         paddingBottom: 8
+    },
+    // Race runs: faint gold wash + hairline gold border, so they read as
+    // highlights in the list without competing with the tag pill.
+    raceCard: {
+        backgroundColor: "#24221A",
+        borderWidth: 1,
+        borderColor: "rgba(255, 214, 10, 0.35)",
+    },
+    raceCardHeader: {
+        borderBottomColor: "rgba(255, 214, 10, 0.25)",
+    },
+    cardTitleRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
     },
     cardTitle: {
         fontSize: 17,

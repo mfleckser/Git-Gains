@@ -2,15 +2,24 @@ import { useWorkout } from "@/lib/WorkoutContext";
 import { REST_TIME_S, restRemainingMs } from "@/lib/workoutReducer";
 import { Ionicons } from "@expo/vector-icons";
 import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, Vibration, View } from "react-native";
 
 const completeSound = require("../../../assets/audio/rest_complete.mp3");
-setAudioModeAsync({
-  playsInSilentMode: true,
-  shouldPlayInBackground: true,
-  interruptionMode: 'duckOthers'
-});
+
+// Re-asserted right before every playback rather than once at import, since the
+// OS can reclaim/reset the session (calls, other apps, route changes) mid-workout.
+const applyAudioMode = () =>
+  setAudioModeAsync({
+    playsInSilentMode: true,
+    shouldPlayInBackground: true,
+    interruptionMode: 'duckOthers'
+  });
+
+// Module-scoped (not a per-instance ref) so navigating away from an exercise
+// screen after rest completes and back in doesn't re-fire the alert for the
+// same already-alerted rest period.
+let lastAlertedRestEndsAt: number | null = null;
 
 const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -22,7 +31,6 @@ export default function RestTimer() {
   // deadline in WorkoutContext, so it stays correct across nav and backgrounding.
   const [now, setNow] = useState(() => Date.now());
   const player = useAudioPlayer(completeSound);
-  const alertedForRef = useRef<number | null>(null);
 
   const rest = active?.rest ?? null;
   const restPaused = rest === null || rest.pausedAt !== null;
@@ -45,11 +53,18 @@ export default function RestTimer() {
   // this screen is mounted and the app is foregrounded.
   useEffect(() => {
     if (!rest || remainingMs > 0) return;
-    if (alertedForRef.current === rest.endsAt) return;
-    alertedForRef.current = rest.endsAt;
+    if (lastAlertedRestEndsAt === rest.endsAt) return;
+    lastAlertedRestEndsAt = rest.endsAt;
     Vibration.vibrate([800, 800, 800]);
-    player.seekTo(0);
-    player.play();
+    (async () => {
+      try {
+        await applyAudioMode();
+        await player.seekTo(0);
+        player.play();
+      } catch (err) {
+        console.warn("Failed to play rest-complete sound", err);
+      }
+    })();
   }, [rest, remainingMs, player]);
 
   const onToggleRest = () => {

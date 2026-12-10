@@ -16,7 +16,7 @@ supabase migration new <name>  # Create a new migration file
 ## Architecture
 
 ### Stack
-- **Expo SDK 57** (React Native 0.86, React 19.2). New Architecture and React Compiler are both on.
+- **Expo SDK 58 beta** (React Native 0.88.0-rc.3, React 19.3). New Architecture and React Compiler are both on. iOS uses the UIScene life cycle (`SceneDelegate` from the SDK 58 template), which the iOS 27 SDK requires. `.npmrc` sets `legacy-peer-deps` because RN RC versions miss peer ranges — drop it once on RN 0.88 stable.
 - **Expo Router** — file-based routing. Tab screens live in `app/(tabs)/`, modal screens at the root `app/` level.
 - **Supabase** — PostgreSQL backend with Row Level Security. Client singleton in `lib/supabase.ts`. All data access goes through `lib/api.ts`.
 - **AppDataContext** (`lib/AppDataContext.tsx`) — session-level cache for exercises, templates, and workouts. Loads all three in parallel on startup via `Promise.all`. Exposes `refreshExercises()`, `refreshTemplates()`, `refreshWorkouts()` for targeted re-fetches after mutations. All screens read from this context — no per-screen fetches.
